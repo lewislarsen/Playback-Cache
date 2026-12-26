@@ -20,7 +20,7 @@ if ($type == "" || $host == "" || $port == "" || $key == "") {
 elseif ($type != "jelly" && $type != "emby" && $type != "plex" && $type != "silo") {
 	$answer["msg"] = "unknown media server type";
 }
-elseif (!preg_match('/^[A-Za-z0-9._\-]+$/', $host) || !preg_match('/^[0-9]+$/', $port)) {
+elseif ($type != "silo" && (!preg_match('/^[A-Za-z0-9._\-]+$/', $host) || !preg_match('/^[0-9]+$/', $port))) {
 	$answer["msg"] = "host and port look invalid";
 }
 elseif ($type == "silo") {

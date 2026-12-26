@@ -65,11 +65,27 @@ class SiloTests(unittest.TestCase):
         self.httpd.server_close()
         self.thread.join()
 
-    def run_helper(self, mode="playing", key=KEY):
+    def run_helper(self, mode="playing", key=KEY, address="127.0.0.1", port=None):
         return subprocess.run(
-            ["bash", str(SCRIPT), "127.0.0.1", str(self.httpd.server_port), mode],
+            ["bash", str(SCRIPT), address, str(port if port is not None else self.httpd.server_port), mode],
             input=key + "\n", text=True, capture_output=True, timeout=15,
         )
+
+    def test_explicit_http_addresses(self):
+        for address in ("http://127.0.0.1", f"http://127.0.0.1:{self.httpd.server_port}/"):
+            result = self.run_helper("test", address=address)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_helper("test", address="http://127.0.0.1:1")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("does not match", result.stderr)
+
+    def test_explicit_https_never_downgrades(self):
+        result = self.run_helper("test", address="https://127.0.0.1")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("curl exit", result.stderr)
+        self.assertIn("https://127.0.0.1", result.stderr)
+        self.assertEqual(self.httpd.calls, [])
+        self.assertNotIn(KEY, result.stderr)
 
     def test_idle_and_test_button(self):
         result = self.run_helper()

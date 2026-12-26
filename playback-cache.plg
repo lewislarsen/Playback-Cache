@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "playback-cache">
 <!ENTITY author    "Adolfo Rodrigues">
-<!ENTITY version   "2026.12.26">
+<!ENTITY version   "2026.12.26a">
 <!ENTITY launch    "Utilities/playback-cache">
 <!ENTITY plgdir    "/boot/config/plugins/&name;">
 <!ENTITY pkg       "&name;-&version;-x86_64-1.txz">
@@ -44,6 +44,8 @@
 - The cached tab counts down the keep time left, every play starts it again.
 ###2026.12.26
 - Add experimental native Silo Server playback caching (live handle switching disabled for Silo).
+###2026.12.26a
+- Allow explicit HTTP/HTTPS Silo addresses; show curl diagnostics on failed requests.
 </CHANGES>
 
 <!-- python3 and gdb are requirements of the handle switching (gdb links against

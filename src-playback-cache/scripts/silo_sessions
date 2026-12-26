@@ -1,34 +1,51 @@
 #!/bin/bash
 # Native Silo Server v2 integration. Read the API key from stdin, never the URL.
 set -o pipefail
-host=$1
+address=$1
 port=$2
 mode=${3:-playing}
 IFS= read -r key || exit 2
-if [[ ! "$host" =~ ^[A-Za-z0-9._-]+$ || ! "$port" =~ ^[0-9]{1,5}$ || -z "$key" || "$key" =~ [[:cntrl:]] ]]; then
-    echo "Invalid Silo server address, port or key" >&2
-    exit 2
-fi
-if (( 10#$port < 1 || 10#$port > 65535 )); then
-    echo "Invalid Silo server port" >&2
-    exit 2
-fi
-command -v jq >/dev/null || { echo "Silo requires jq" >&2; exit 2; }
-
-# Match the existing HTTPS-first discovery, but verify the certificate on
-# authenticated HTTPS requests. Never downgrade after an HTTP auth/TLS error.
-scheme=http
-if curl -q -ks --connect-timeout 3 --max-time 5 -o /dev/null "https://$host:$port/"; then
-    scheme=https
-fi
-base="$scheme://$host:$port/api/v2"
 fail() { printf '%s\n' "$*" >&2; exit 2; }
 
+# Accept an explicit scheme (and optional matching port) in the address box.
+# A bare hostname keeps the original HTTPS-first discovery.
+if [[ ! "$address" =~ ^((https?)://)?([A-Za-z0-9._-]+)(:([0-9]{1,5}))?/?$ ]]; then
+    fail "Invalid Silo server address; use a hostname or http(s)://host"
+fi
+scheme=${BASH_REMATCH[2]}
+host=${BASH_REMATCH[3]}
+address_port=${BASH_REMATCH[5]}
+if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
+    fail "Invalid Silo server port"
+fi
+if [[ -n "$address_port" ]] && (( 10#$address_port != 10#$port )); then
+    fail "Silo address port does not match the Port field"
+fi
+if [[ -z "$key" || "$key" =~ [[:cntrl:]] ]]; then
+    fail "Invalid Silo API key"
+fi
+command -v jq >/dev/null || fail "Silo requires jq"
+
+# Connect directly to the configured server. Never send the key in a probe,
+# follow redirects, or downgrade an explicitly requested HTTPS connection.
+if [[ -z "$scheme" ]]; then
+    scheme=http
+    if curl -q --noproxy "$host" -ks --connect-timeout 3 --max-time 5 -o /dev/null "https://$host:$port/"; then
+        scheme=https
+    fi
+fi
+base="$scheme://$host:$port/api/v2"
+
 get_json() {
-    local raw code
-    raw=$(printf 'Authorization: Bearer %s\n' "$key" |
-        curl -q -s --connect-timeout 5 --max-time 10 -H @- -H 'Accept: application/json' \
-        -w '%{http_code}' "$base$1") || { echo "Silo connection or TLS verification failed" >&2; return 2; }
+    local raw code rc
+    if raw=$(curl -q --noproxy "$host" -sS --connect-timeout 5 --max-time 10 \
+        -H @- -H 'Accept: application/json' -w '%{http_code}' "$base$1" <<< "Authorization: Bearer $key"); then
+        :
+    else
+        rc=$?
+        echo "Silo request failed for $base$1 (curl exit $rc)" >&2
+        return 2
+    fi
     code=${raw: -3}
     if [[ "$code" != 200 ]]; then
         echo "Silo API returned HTTP $code (check native API port and required key scopes)" >&2

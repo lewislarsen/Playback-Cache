@@ -25,8 +25,7 @@ Then find **Playback Cache** under Settings / Utilities, fill in your media serv
 Select **Silo Server**, enter the native HTTP(S) address and port (default
 `8090`, not the Jellyfin compatibility port), and use a dedicated API key owned
 by a Silo administrator with both `admin:monitor:read` and
-`admin:catalog:paths`. Press **TEST** before saving. For HTTPS the certificate
-must be trusted by Unraid; use plain HTTP only on a trusted local network.
+`admin:catalog:paths`. Press **TEST** before saving. Enter e.g. `http://192.168.1.71` in Address and `8090` in Port to explicitly choose HTTP and bypass TLS discovery. An explicit `https://` requires a trusted certificate and never falls back to HTTP. A bare hostname retains HTTPS-first detection. Connections go directly to the configured host; use plain HTTP only on a trusted local network.
 
 The integration uses:
 

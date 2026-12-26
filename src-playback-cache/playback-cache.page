@@ -387,7 +387,7 @@ Type:
 Address:
 : <input type="text" id="mediaserver_host" name="mediaserver_host" class="narrow" maxlength="99" value="<?=htmlspecialchars($pcsettings_mediaserver_host, ENT_QUOTES);?>" placeholder="192.168.1.71" >
 <blockquote class='inline_help'>
-        <p>IP or hostname of the media server, IP preferred. Example: "192.168.1.71".</p>
+        <p>IP or hostname of the media server, IP preferred. Example: "192.168.1.71". For Silo Server, explicitly use "http://192.168.1.71" or "https://192.168.1.71" to choose the protocol; keep the Port field set.</p>
 </blockquote>
 
 Port:
