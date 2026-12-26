@@ -119,7 +119,7 @@ if ! awk -v m="/mnt/$cache_pool" '$2 == m { f = 1 } END { exit !f }' /proc/mount
 	exit 1
 fi
 
-### the Jellyfin and Emby api answers are json, jq is a hard requirement for them
+### the Jellyfin, Emby and Silo API answers are JSON, jq is required
 if [ "$mediaserver_type" != "plex" ] && ! command -v jq > /dev/null 2>&1; then
 	echo "ERROR: jq is needed for the media server api, install the jq package"
 	PC_RESULT="jq missing"
@@ -344,6 +344,10 @@ set_item() { # $1 the media file on the array
 ### media server mode, ask the server what is playing and what kind of item it is
 ask_playing() { # prints "type<TAB>server path" for every playing item, 2 means the api did not answer
 	local keys k playing sessions meta ptype
+	if [ "$mediaserver_type" == "silo" ]; then
+		printf '%s\n' "$mediaserver_key" | bash "$(dirname "${BASH_SOURCE[0]}")/silo_sessions" "$mediaserver_host" "$mediaserver_port" playing
+		return $?
+	fi
 	if [ "$mediaserver_type" == "plex" ]; then
 		keys=$(curl -s -k -m 10 "$(ms_url_scheme)://$mediaserver_host:$mediaserver_port/status/sessions?X-Plex-Token=$mediaserver_key" 2> /dev/null | grep -oP 'ratingKey="\K[^"]+' | sort -u)
 		for k in $keys
@@ -702,7 +706,10 @@ cache_the_item() {
 		PC_RESULT="cached $(basename "$rsync_target")"
 	fi
 	### the handles of the copied files are still on the array, switch or close them, nothing else
-	switch_handles
+	# Silo's Go process and native file descriptor ownership have not been
+	# validated with GDB's libc handle replacement. Cache for future opens
+	# without attaching to or mutating a live Silo process.
+	if [ "$mediaserver_type" != "silo" ]; then switch_handles; fi
 	return 0
 }
 
@@ -751,7 +758,12 @@ if [ "$pc_now" != "1" ] && [ "${wait_minutes:-0}" -gt 0 ]; then
 			done
 		### re-ask after the wait and keep only the items that were playing both times,
 		### something started seconds ago is exactly the preview the wait filters out
-		playing_list=$(ask_playing | grep -Fxf <(printf '%s\n' "$first_list"))
+		playing_list=$(ask_playing)
+		if [ $? -eq 2 ]; then
+			echo "no usable answer from the media server api on $mediaserver_host:$mediaserver_port after waiting"
+			exit 1
+		fi
+		playing_list=$(printf '%s\n' "$playing_list" | grep -Fxf <(printf '%s\n' "$first_list"))
 	fi
 fi
 if [ -z "$playing_list" ]; then

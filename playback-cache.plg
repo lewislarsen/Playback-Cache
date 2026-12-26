@@ -2,14 +2,14 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "playback-cache">
 <!ENTITY author    "Adolfo Rodrigues">
-<!ENTITY version   "2026.11.05">
+<!ENTITY version   "2026.12.26">
 <!ENTITY launch    "Utilities/playback-cache">
 <!ENTITY plgdir    "/boot/config/plugins/&name;">
 <!ENTITY pkg       "&name;-&version;-x86_64-1.txz">
 <!ENTITY gdbpkg    "gdb-15.2-x86_64-3.txz">
 <!ENTITY py3pkg    "python3-3.12.8-x86_64-1.txz">
-<!ENTITY support   "https://github.com/adolfotregosa/Playback-Cache">
-<!ENTITY gitURL    "https://raw.githubusercontent.com/adolfotregosa/Playback-Cache/main">
+<!ENTITY support   "https://github.com/lewislarsen/Playback-Cache">
+<!ENTITY gitURL    "https://raw.githubusercontent.com/lewislarsen/Playback-Cache/feat/silo-server-support">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
 <!ENTITY dl        "&gitURL;/packages">
 ]>
@@ -42,6 +42,8 @@
 - Custom cron boxes removed from the schedules, the cleaner gains an every N hours option.
 ###2026.11.05
 - The cached tab counts down the keep time left, every play starts it again.
+###2026.12.26
+- Add experimental native Silo Server playback caching (live handle switching disabled for Silo).
 </CHANGES>
 
 <!-- python3 and gdb are requirements of the handle switching (gdb links against

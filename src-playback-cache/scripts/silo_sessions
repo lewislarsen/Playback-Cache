@@ -1,0 +1,109 @@
+#!/bin/bash
+# Native Silo Server v2 integration. Read the API key from stdin, never the URL.
+set -o pipefail
+host=$1
+port=$2
+mode=${3:-playing}
+IFS= read -r key || exit 2
+if [[ ! "$host" =~ ^[A-Za-z0-9._-]+$ || ! "$port" =~ ^[0-9]{1,5}$ || -z "$key" || "$key" =~ [[:cntrl:]] ]]; then
+    echo "Invalid Silo server address, port or key" >&2
+    exit 2
+fi
+if (( 10#$port < 1 || 10#$port > 65535 )); then
+    echo "Invalid Silo server port" >&2
+    exit 2
+fi
+command -v jq >/dev/null || { echo "Silo requires jq" >&2; exit 2; }
+
+# Match the existing HTTPS-first discovery, but verify the certificate on
+# authenticated HTTPS requests. Never downgrade after an HTTP auth/TLS error.
+scheme=http
+if curl -q -ks --connect-timeout 3 --max-time 5 -o /dev/null "https://$host:$port/"; then
+    scheme=https
+fi
+base="$scheme://$host:$port/api/v2"
+fail() { printf '%s\n' "$*" >&2; exit 2; }
+
+get_json() {
+    local raw code
+    raw=$(printf 'Authorization: Bearer %s\n' "$key" |
+        curl -q -s --connect-timeout 5 --max-time 10 -H @- -H 'Accept: application/json' \
+        -w '%{http_code}' "$base$1") || { echo "Silo connection or TLS verification failed" >&2; return 2; }
+    code=${raw: -3}
+    if [[ "$code" != 200 ]]; then
+        echo "Silo API returned HTTP $code (check native API port and required key scopes)" >&2
+        return 2
+    fi
+    printf '%s' "${raw:0:${#raw}-3}"
+}
+
+# Page through the authoritative live playback observations, not the sampled
+# summary. A malformed page or a repeated cursor invalidates the entire poll.
+list_sessions() {
+    local cursor="" page encoded
+    local -A cursors=()
+    while :; do
+        encoded=$(jq -rn --arg value "$cursor" '$value|@uri')
+        page=$(get_json "/admin/sessions?limit=200${cursor:+&cursor=$encoded}") || return 2
+        jq -e '(.items|type == "array") and (.page.has_more|type == "boolean") and
+            (if .page.has_more then (.page.next_cursor|type == "string" and length > 0) else true end)' \
+            >/dev/null <<< "$page" || { echo "Invalid Silo session page" >&2; return 2; }
+        jq -c '.items[]' <<< "$page" || return 2
+        [[ $(jq -r '.page.has_more' <<< "$page") == true ]] || break
+        cursor=$(jq -r '.page.next_cursor' <<< "$page")
+        [[ -z "${cursors[$cursor]+seen}" ]] || { echo "Repeated Silo session cursor" >&2; return 2; }
+        cursors[$cursor]=1
+    done
+}
+
+# The contract explicitly gates include_file_paths on the caller's capability.
+capabilities=$(get_json '/admin/catalog/capabilities') || exit 2
+jq -e '.item_listing == true and .item_file_paths == true' >/dev/null <<< "$capabilities" ||
+    fail "Silo catalog file paths unavailable; check admin:catalog:paths and server version"
+
+# Check the actual session and path permissions even when nothing is playing.
+if [[ "$mode" == test ]]; then
+    page=$(get_json '/admin/sessions?limit=1') || exit 2
+    jq -e '(.items|type == "array") and (.page.has_more|type == "boolean")' >/dev/null <<< "$page" || fail "Invalid Silo session response"
+    catalog=$(get_json '/admin/catalog/items?limit=1&include_file_paths=true') || exit 2
+    jq -e '(.items|type == "array") and (.page.has_more|type == "boolean")' >/dev/null <<< "$catalog" || fail "Invalid Silo catalog response"
+    echo "Silo key accepted; session and file path access verified"
+    exit 0
+fi
+[[ "$mode" == playing ]] || fail "Invalid Silo request mode"
+
+sessions=$(list_sessions) || exit 2
+# Paused sessions are kept just like the other providers. Skip sources without
+# a local catalog file (live TV, unsupported media) and preserve exact file IDs.
+pairs=$(jq -csr '
+    map(select((.media_type == "movie" or .media_type == "episode") and
+       (.media_item_id|type == "string" and length > 0 and (explode|all(. >= 32 and . != 127 and . != 92))) and
+       (.media_file_id|type == "string" and test("^[1-9][0-9]*$"))))
+    | unique_by([.media_item_id,.media_file_id])
+    | .[] | [.media_type,.media_item_id,.media_file_id] | @tsv
+' <<< "$sessions") || exit 2
+
+# Resolve only playing content IDs, selecting the file actually reported by
+# Silo (not requested_media_file_id or the first version). No title matching.
+# Collect all results before printing, so a failed poll cannot partially copy.
+results=()
+while IFS=$'\t' read -r type item file; do
+    [[ -n "$file" ]] || continue
+    encoded=$(jq -rn --arg value "$item" '$value|@uri')
+    catalog=$(get_json "/admin/catalog/items?limit=200&include_file_paths=true&content_ids=$encoded") || exit 2
+    jq -e '(.items|type == "array") and (.page.has_more == false)' >/dev/null <<< "$catalog" || fail "Invalid Silo catalog response"
+    path=$(jq -er --arg item "$item" --arg file "$file" '
+        [.items[] | select(.content_id == $item) | .versions[]? |
+            select(.file_id == $file) | .file_path |
+            select(type == "string" and startswith("/") and
+                (explode | all(. >= 32 and . != 127)) and
+                (split("/") | all(. != "." and . != "..")))]
+         | unique | if length == 1 then .[0] else empty end
+    ' <<< "$catalog") || {
+        echo "WARN: Silo playing file $file has no unique usable catalog path; skipping" >&2
+        continue
+    }
+    case "$type" in movie) type=Movie;; episode) type=Episode;; esac
+    results+=("$type"$'\t'"$path")
+done <<< "$pairs"
+if (("${#results[@]}")); then printf '%s\n' "${results[@]}" | sort -u; fi

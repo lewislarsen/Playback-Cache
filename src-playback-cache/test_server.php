@@ -17,11 +17,32 @@ function ms_fetch($url, $header) {
 if ($type == "" || $host == "" || $port == "" || $key == "") {
 	$answer["msg"] = "type, host, port and key are all needed";
 }
-elseif ($type != "jelly" && $type != "emby" && $type != "plex") {
+elseif ($type != "jelly" && $type != "emby" && $type != "plex" && $type != "silo") {
 	$answer["msg"] = "unknown media server type";
 }
 elseif (!preg_match('/^[A-Za-z0-9._\-]+$/', $host) || !preg_match('/^[0-9]+$/', $port)) {
 	$answer["msg"] = "host and port look invalid";
+}
+elseif ($type == "silo") {
+	// Use the very same native API integration as the scheduled copy.
+	$script = __DIR__ . "/scripts/silo_sessions";
+	// Send the key via stdin rather than exposing it in a process argument.
+	if (preg_match('/[[:cntrl:]]/', $key)) {
+		$answer["msg"] = "invalid Silo API key";
+	}
+	else {
+		$process = proc_open(array("/bin/bash", $script, $host, $port, "test"),
+			array(0 => array("pipe", "r"), 1 => array("pipe", "w"), 2 => array("redirect", 1)), $pipes);
+		if (is_resource($process)) {
+			fwrite($pipes[0], $key . "\n");
+			fclose($pipes[0]);
+			$output = trim(stream_get_contents($pipes[1]));
+			fclose($pipes[1]);
+			$status = proc_close($process);
+			$answer = array("ok" => $status === 0, "msg" => $output !== "" ? $output : "Silo API check failed");
+		}
+		else { $answer["msg"] = "could not start Silo API check"; }
+	}
 }
 else {
 	if ($type == "plex") {

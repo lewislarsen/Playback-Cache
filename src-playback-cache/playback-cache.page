@@ -111,7 +111,7 @@ foreach (explode("\n", (string)shell_exec("crontab -l 2> /dev/null")) as $cron_l
     function pad2(n) { return ("0"+n).slice(-2); }
     function fillPort() {
         var type = document.getElementById("mediaserver_type").value;
-        var standard = {"jelly": "8096", "emby": "8096", "plex": "32400"};
+        var standard = {"jelly": "8096", "emby": "8096", "plex": "32400", "silo": "8090"};
         if (standard[type]) { document.getElementById("mediaserver_port").value = standard[type]; }
     }
     var pcRunning = [], pcCopying = [], pcTimer = null, pcFast = false;
@@ -379,7 +379,7 @@ Open file handles:
 <div class="title"><span class="left"><i class="fa fa-hand-peace-o title"></i>Media Server</span></div>
 
 Type:
-: <?=sel("mediaserver_type", $pcsettings_mediaserver_type, array("jelly" => "Jellyfin", "emby" => "Emby", "plex" => "Plex"), ' id="mediaserver_type" onchange="fillPort()"');?>
+: <?=sel("mediaserver_type", $pcsettings_mediaserver_type, array("jelly" => "Jellyfin", "emby" => "Emby", "plex" => "Plex", "silo" => "Silo Server"), ' id="mediaserver_type" onchange="fillPort()"');?>
 <blockquote class='inline_help'>
         <p>The media server the plugin asks what is playing.</p>
 </blockquote>
@@ -399,6 +399,7 @@ API Key:
         <p>For <b>Jellyfin</b>: go to <b>Dashboard</b>, API keys, click <b>New API Key</b>, give it a name and click <b>Create</b></p>
         <p>For <b>Emby</b>: go to <b>Manage Emby Server</b>, Api Keys, click <b>New Api Key</b>, give it a name and click <b>Submit</b></p>
         <p>For <b>Plex</b>: see https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/</p>
+        <p>For <b>Silo Server</b>: use the native API port (default 8090) and an administrator-owned API key scoped to <code>admin:monitor:read</code> and <code>admin:catalog:paths</code>. HTTPS requires a trusted certificate. Silo mode caches files for subsequent opens; live handle switching is disabled pending validation.</p>
         <p><b>TEST</b> checks type, host, port and key exactly as typed, nothing needs to be saved first.</p>
 </blockquote>
 
